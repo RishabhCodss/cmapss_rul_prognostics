@@ -1,19 +1,22 @@
 # Turbofan Engine Remaining Useful Life (RUL) Prediction — NASA C-MAPSS
 
-Predictive maintenance pipeline for estimating the Remaining Useful Life (RUL) of commercial turbofan engines using the **NASA C-MAPSS (`FD001`)** run-to-failure simulation dataset.
+End-to-end predictive maintenance pipeline for estimating the Remaining Useful Life (RUL) of commercial turbofan engines using the **NASA C-MAPSS (`FD001`)** run-to-failure dataset.
 
 ---
 
 ## Repository Structure
 
 ```text
-cmapss-rul-prognostics/
+cmapss_rul_prognostics/
+├── data/
+│   └── README.md                                  # Download source, placement & 26-column schema
 ├── notebooks/
-│   └── fd001_eda_and_feature_selection.ipynb   # EDA, regime audit & hierarchical feature selection
-├── .gitignore                                  # Excludes raw .txt datasets & Jupyter checkpoints
-├── README.md                                   # Project overview, findings & roadmap
-└── requirements.txt                            # Core Python dependencies
-```
+│   ├── 01_fd001_eda_and_feature_selection.ipynb   # EDA, regime audit & hierarchical clustering
+│   └── 02_fd001_pytorch_modeling.ipynb            # Windowing, PyTorch DataLoaders & NN architecture(s)
+├── .gitignore                                     # Excludes raw data, arrays & model weights
+├── README.md                                      # Project overview, pipeline status & roadmap
+└── requirements.txt                               # Core Python & deep learning dependencies
+```  
 
 ---
 
@@ -34,19 +37,19 @@ Each data file contains **26 space-separated columns**:
 
 ---
 
-## Completed Work (`FD001` Introspection & Feature Engineering)
+## Completed Work 
 
-1. **Basic Schema Initialization**
-   * Assigned explicit column names across all 26 fields.
-2. **Operational Regime Audit**
-   * Audited `op_setting_1`, `op_setting_2`, and `op_setting_3` using summary statistics, Kernel Density Estimation (KDE) plots.
-   * Confirmed that `FD001` operates under a **single flight regime** (`op_setting_3` is constant at `100.0`, while settings 1 and 2 exhibit minor Gaussian noise), allowing global feature scaling without multi-regime partitioning.
-3. **Degradation Trajectory & Flatline Filtering**
-   * Plotted all 21 sensor channels across representative engine lifespans (`7x3` grid) to separate monotonic wear trends from zero-variance signals.
-   * Removed flatlined sensors (`sensor_1`, `sensor_5`, `sensor_6`, `sensor_10`, `sensor_16`, `sensor_18`, `sensor_19`).
-4. **Multicollinearity & Hierarchical Feature Clustering**
-   * Computed pairwise Pearson correlations and converted them into a correlation distance matrix ($1 - |r|$).
-   * Applied agglomerative hierarchical clustering (`scipy.cluster.hierarchy`) and inspected the dendrogram to group collinear sensors into 7 distinct clusters, isolating representative channels (such as `sensor_3`, `sensor_9`, and `sensor_11`).
+### Notebook 1 — `FD001` Introspection & Feature Selection
+* **Schema & Lifecycle Tracking:** Assigned explicit names across all 26 columns and analyzed engine lifespans across `unit_number` and `time_in_cycles`.
+* **Operational Regime Audit:** Inspected `op_setting_1..3` distributions (KDE and scatter clustering) and confirmed `FD001` runs under a **single flight regime**, allowing global scaling.
+* **Flatline Sensor Filtering:** Plotted all 21 sensor channels on a `7×3` grid and dropped zero-variance channels (`sensor_1`, `sensor_5`, `sensor_6`, `sensor_10`, `sensor_16`, `sensor_18`, `sensor_19`).
+* **Hierarchical Feature Clustering:** Converted pairwise Pearson correlations to a distance matrix ($1 - \vert{}r\vert{}$) and applied hierarchical clustering (`scipy.cluster.hierarchy`) to reduce collinearity, retaining 5 representative predictors (`op_setting_1`, `op_setting_2`, `sensor_3`, `sensor_11`, `sensor_9`) while keeping `unit_number` and `time_in_cycles` strictly as structural metadata.
+
+### Notebook 2 — Tensor Pipeline & PyTorch Architecture
+* **Ground-Truth RUL Mapping:** Computed training RUL ($T_{\max} - t$, currently uncapped) and mapped additive test ground-truth RUL ($(T_{\text{last}} - t) + \text{RUL}_{\text{ground\_truth}}$).
+* **Global Scaling & 3D Windowing:** Fitted `MinMaxScaler` on the training set and generated per-unit sliding windows of length `WINDOW_SIZE = 30` (yielding test tensor shape `(100, 30, 5)` aligned 1-to-1 with `y_test`).
+* **Leak-Free Unit Split & PyTorch DataLoaders:** Split the 100 training engines by `unit_number` (80 train / 20 validation) prior to window batching, cast arrays to `torch.float32`, reshaped targets to `(N, 1)`, and wrapped splits into `TensorDataset` and `DataLoader` objects.
+* **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture(s) (GRU and/or 1D-CNN backbones with a linear regression head for continuous RUL output). *(Adjust to match implemented classes.)*
 
 ---
 
