@@ -46,19 +46,20 @@ Each data file contains **26 space-separated columns**:
 * **Hierarchical Feature Clustering:** Converted pairwise Pearson correlations to a distance matrix ($1 - \vert{}r\vert{}$) and applied hierarchical clustering (`scipy.cluster.hierarchy`) to reduce collinearity, retaining 5 representative predictors (`op_setting_1`, `op_setting_2`, `sensor_3`, `sensor_11`, `sensor_9`) while keeping `unit_number` and `time_in_cycles` strictly as structural metadata.
 
 ### Notebook 2 — Tensor Pipeline & PyTorch Architecture
-* **Ground-Truth RUL Mapping:** Computed training RUL ($T_{\max} - t$, currently uncapped) and mapped additive test ground-truth RUL ($(T_{\text{last}} - t) + \text{RUL}_{\text{ground\_truth}}$).
+* **Ground-Truth RUL Mapping:** Computed training RUL ($T_{\max} - t$, currently uncapped) and mapped additive test ground-truth RUL
+$(T_{\text{last}} - t) + \text{RUL}_{\text{ground\_truth}}$ .
 * **Global Scaling & 3D Windowing:** Fitted `MinMaxScaler` on the training set and generated per-unit sliding windows of length `WINDOW_SIZE = 30` (yielding test tensor shape `(100, 30, 5)` aligned 1-to-1 with `y_test`).
-* **Leak-Free Unit Split & PyTorch DataLoaders:** Split the 100 training engines by `unit_number` (80 train / 20 validation) prior to window batching, cast arrays to `torch.float32`, reshaped targets to `(N, 1)`, and wrapped splits into `TensorDataset` and `DataLoader` objects.
-* **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture(s) (GRU and/or 1D-CNN backbones with a linear regression head for continuous RUL output). *(Adjust to match implemented classes.)*
+* **Leak-Free Unit Split & PyTorch DataLoaders:** Split the 100 training engines by `unit_number` (80 train / 20 validation) prior to window batching, cast arrays to `torch.float32`, and wrapped splits into `TensorDataset` and `DataLoader` objects.
+* **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture(s) (GRU). 
 
 ---
 
 ## Upcoming Pipeline Roadmap
 
-* [ ] **Target RUL Engineering**: Compute linear and piecewise-clipped RUL targets ($R_{\max} = 125$) for `train_FD001.txt` and map additive ground-truth RUL values onto `test_FD001.txt`.
-* [ ] **Global Feature Scaling**: Apply Min-Max / Standard scaling fitted strictly on the training set.
-* [ ] **3D Sliding Windowing**: Transform 2D tabular time series into 3D tensors `(samples, window_length, features)` to filter measurement noise.
-* [ ] **Modeling & Asymmetric Evaluation**: Train sequence regression models and evaluate using RMSE alongside the NASA asymmetric scoring function ($a_1 = 10, a_2 = 13$), which penalizes late predictions more heavily than early ones.
+* [ ] **Model Training & Checkpointing:** Run PyTorch training/validation loops (Huber / `SmoothL1Loss`, `Adam`, `ReduceLROnPlateau`) and save best validation checkpoints locally or in Google Drive.
+* [ ] **Unified Benchmark Evaluation:** Evaluate sequence models on the 100 terminal test engines using **RMSE**, **$R^2$**, and the **NASA Asymmetric Scoring Function** ($a_1 = 10$ for early predictions, $a_2 = 13$ for late predictions).
+* [ ] **Tabular Baseline Comparison:** Train a 2D tree-based regressor (Random Forest / XGBoost) on the same feature set and compare against the neural networks on the final test cycles.
+* [ ] **Experimentation & Multi-Dataset Scaling:** Test piecewise-clipped RUL targets (e.g., $R_{\max} = 125$) and generalize preprocessing to multi-regime datasets (`FD002`–`FD004`).
 
 ---
 
