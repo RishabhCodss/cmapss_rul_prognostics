@@ -47,11 +47,24 @@ Each data file contains **26 space-separated columns**:
 
 ### Notebook 2 — Tensor Pipeline & PyTorch Architecture
 * **Ground-Truth RUL Mapping:** Computed training RUL ($T_{\max} - t$, currently uncapped) and mapped additive test ground-truth RUL
-$(T_{\text{last}} - t) + \text{RUL}_{\text{ground\_truth}}$ .
-* **Global Scaling & 3D Windowing:** Fitted `MinMaxScaler` on the training set and generated per-unit sliding windows of length `WINDOW_SIZE = 30` (yielding test tensor shape `(100, 30, 5)` aligned 1-to-1 with `y_test`).
+  
+$$
+(T_{\text{last}} - t) + \text{RUL}_{\text{ground truth}}
+$$
+
+* **Global Scaling & 3D Windowing:** Fitted `MinMaxScaler` on the training and testing set and generated per-unit sliding windows of length `WINDOW_SIZE = 30` 
 * **Leak-Free Unit Split & PyTorch DataLoaders:** Split the 100 training engines by `unit_number` (80 train / 20 validation) prior to window batching, cast arrays to `torch.float32`, and wrapped splits into `TensorDataset` and `DataLoader` objects.
 * **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture(s) (GRU). 
 
+### Model Training - GRU pipeline
+* **Recurrent Neural Network :** An extensive use of 2-layered GRU network was used to fulfil the purpose of understanding our sequential dataset. Furthermore, the sequence of linear and ReLU layers was opted.
+* **Training Model:** For the problem, the suitable loss function was `SmoothL1Loss` with the optimizer being `Adam`. Moreover, concepts like `ReduceLROnPlateau` and `EarlyStopping` were used.
+   * `SmoothL1Loss` (loss function): To counteract the possibilities of outliers in unknown data over our regression problem, it was the right choice over huber loss function.
+   * `Adam` (Optimizer): The best optimizer enhancing the capabilities of momentum and Adagrad was the best choice.
+   * `ReduceLROnPlateau` (Scheduler): A faster way of reaching the bottom of the valley by literally reducing the learning rate by half, everytime the validation loss stops decreasing within 4 iterations.
+   * `EarlyStopping`: To avoid overfitting and finding the best value of epoch to stop training the model, the patience value was ensured to be in the range of $2.5-4x$ times patience value of scheduler.
+
+* **Testing Model:** The obtained results of GRU network were passed through NASA metrics alongside $R^{2}$ for our model. 
 ---
 
 ## Upcoming Pipeline Roadmap
