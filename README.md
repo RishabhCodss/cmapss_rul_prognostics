@@ -52,25 +52,22 @@ $$
 (T_{\text{last}} - t) + \text{RUL}_{\text{ground truth}}
 $$
 
-* **Global Scaling & 3D Windowing:** Fitted `MinMaxScaler` on the training and testing set and generated per-unit sliding windows of length `WINDOW_SIZE = 30` 
+* **Global Scaling & 3D Windowing:** Fitted `MinMaxScaler` on the training set and generated per-unit sliding windows of length `WINDOW_SIZE = 30` 
 * **Leak-Free Unit Split & PyTorch DataLoaders:** Split the 100 training engines by `unit_number` (80 train / 20 validation) prior to window batching, cast arrays to `torch.float32`, and wrapped splits into `TensorDataset` and `DataLoader` objects.
-* **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture(s) (GRU). 
+* **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture (GRU). 
 
 ### Model Training - GRU pipeline
 * **Recurrent Neural Network :** An extensive use of 2-layered GRU network was used to fulfil the purpose of understanding our sequential dataset. Furthermore, the sequence of linear and ReLU layers was opted.
 * **Training Model:** For the problem, the suitable loss function was `SmoothL1Loss` with the optimizer being `Adam`. Moreover, concepts like `ReduceLROnPlateau` and `EarlyStopping` were used.
-   * `SmoothL1Loss` (loss function): To counteract the possibilities of outliers in unknown data over our regression problem, it was the right choice over huber loss function.
-   * `Adam` (Optimizer): The best optimizer enhancing the capabilities of momentum and Adagrad was the best choice.
-   * `ReduceLROnPlateau` (Scheduler): A faster way of reaching the bottom of the valley by literally reducing the learning rate by half, everytime the validation loss stops decreasing within 4 iterations.
-   * `EarlyStopping`: To avoid overfitting and finding the best value of epoch to stop training the model, the patience value was ensured to be in the range of $2.5-4x$ times patience value of scheduler.
-
-* **Testing Model:** The obtained results of GRU network were passed through NASA metrics alongside $R^{2}$ for our model. 
+   * `SmoothL1Loss` (loss function): A scaled huber loss to counteract the possibilities of outliers in unknown data over our regression problem as `MSELoss` function would have exploded the gradients over early life outliers.
+   * `Adam` (Optimizer): Combines Momentum with RMSProp-style adaptive scaling to adjust parameters iteratively across recurrent and dense layers.
+   * `ReduceLROnPlateau` (Scheduler): A faster way of reaching the bottom of the valley by reducing the learning rate by half, every time the validation loss stops decreasing within 4 epochs.
+   * `EarlyStopping`(Manual Implementation): Tracks validation loss to prevent overfitting and stop training early, using a patience of 15 epochs (2.5–4× the scheduler patience value) and restores the best model weights.
+* **Testing Model:** Evaluated the trained GRU model on the 100 `FD001` test engines using the **NASA Asymmetric Scoring Function** ($a_1 = 10$ early, $a_2 = 13$ late) and **$R^2$**.
 ---
 
 ## Upcoming Pipeline Roadmap
 
-* [ ] **Model Training & Checkpointing:** Run PyTorch training/validation loops (Huber / `SmoothL1Loss`, `Adam`, `ReduceLROnPlateau`) and save best validation checkpoints locally or in Google Drive.
-* [ ] **Unified Benchmark Evaluation:** Evaluate sequence models on the 100 terminal test engines using **RMSE**, **$R^2$**, and the **NASA Asymmetric Scoring Function** ($a_1 = 10$ for early predictions, $a_2 = 13$ for late predictions).
 * [ ] **Tabular Baseline Comparison:** Train a 2D tree-based regressor (Random Forest / XGBoost) on the same feature set and compare against the neural networks on the final test cycles.
 * [ ] **Experimentation & Multi-Dataset Scaling:** Test piecewise-clipped RUL targets (e.g., $R_{\max} = 125$) and generalize preprocessing to multi-regime datasets (`FD002`–`FD004`).
 
