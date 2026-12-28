@@ -74,9 +74,10 @@ $$
 | Run | RUL Scale (Tr / Va / Te) | Loss Function | Late:Early | Key Settings | Best Val Loss (Stop Ep.) | RMSE | R² | NASA Score* |
 | :--- | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
 | Prior Baseline | Uncapped | `SmoothL1(β=10)` | 1:1 | dropout `0.5` | 14.049 (ep 26) | — | 0.679 | 4,211.96 |
-| Permute 2 (Asym only) | Uncapped (332 / 239 / 145) | `AsymSmoothL1(β=10)` | 2:1 | dropout `0.2`, | 14.057 (ep 29) | 22.10 | 0.717 | 3,853.56 |
-| Permute 1 (Cap only) | Capped (125 / 125 / 125) | `SmoothL1(β=10)` | 1:1 | dropout `0.2` | 6.226 (ep 39) | 15.16 | 0.857 | 639.03 |
-| **Step 3 (Cap and Asym)** | **Capped (125 / 125 / 125)** | **`AsymSmoothL1(β=10)`** | **2:1** | **dropout `0.2`** | **6.263 (ep 42)** | **14.16** | **0.875** | **448.446** |
+| Permutation 2 (Asym only) | Uncapped (332 / 239 / 145) | `AsymSmoothL1(β=10)` | 2:1 | dropout `0.2` | 17.736 (ep 33) | 19.48 | 0.780 | 1,402.24 |
+| Permutation 1 (Cap only) | Capped (125 / 125 / 125) | `SmoothL1(β=10)` | 1:1 | dropout `0.2` | 6.211 (ep 52) | 14.93 | 0.861 | 600.33 |
+| **Permutation 3 (Combined — Final)** | **Capped (125 / 125 / 125)** | **`AsymSmoothL1(β=10)`** | **2:1** | **dropout `0.2`** | **9.456 (ep 45)** | **14.54** | **0.868** | **368.12** |
+| **Step 3 (Final Best)** | **Capped (125 / 125 / 125)** | **`AsymSmoothL1(β=10)`** | **2:1** | **dropout `0.2`**| **8.908 (ep 52)** | **14.17** | **0.875** | **448.45** |
 
 *\*NASA PHM'08 score uses `exp(d / 10.0) - 1` for late predictions (`d = y_pred - y_true >= 0`) and `exp(-d / 13.0) - 1` for early predictions (`d < 0`).
 
@@ -100,7 +101,7 @@ Standard `Train Loss` runs with `Dropout(0.2)` enabled, which artificially infla
 | Activation | Switched head activation to `ELU(α=0.1)` | Default ELU hit `R² = 0.7124` (*legacy pre-fix NASA formula: `1,548.50`*). |
 | Weight Init & Features | Tested custom weight init; added/rescaled 2–3 sensor features | Weight init gave no real gain; feature expansion pushed `R² = 0.7441` (*legacy pre-fix NASA formula: `779.54`*). |
 | Metric Audit & Head/Loss | Fixed `/10.0` vs. `/13.0` NASA denominators; tested `64→64→1` head & `MSELoss` | Corrected uncapped baseline landed at `R² = 0.679` / `NASA = 4,211.96`; MLP & MSE swaps only added noisy swings, motivating the pivot to `RUL_CAP = 125` + `AsymmetricSmoothL1Loss`. |
-
+| Capping & Asymmetric Function | Permutations of RUL capping (`RUL_CAP = 125`) and asymmetric losses (`AsymmetricSmoothL1Loss`, 2:1 late:early) | Best run achieved `RMSE = 14.17`, `R² = 0.875`, and `NASA Score = 448.45`. |
 
 ### Using 2:1 ratio for the asymmetric weights values 
 | Error Magnitude $|d|$ | Early Penalty ($e^{|d|/13} - 1$) | Late Penalty ($e^{|d|/10} - 1$) | Late : Early Ratio |
