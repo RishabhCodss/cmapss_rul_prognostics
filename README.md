@@ -64,6 +64,40 @@ $$
    * `ReduceLROnPlateau` (Scheduler): A faster way of reaching the bottom of the valley by reducing the learning rate by half, every time the validation loss stops decreasing within 4 epochs.
    * `EarlyStopping`(Manual Implementation): Tracks validation loss to prevent overfitting and stop training early, using a patience of 15 epochs (2.5–4× the scheduler patience value) and restores the best model weights.
 * **Testing Model:** Evaluated the trained GRU model on the 100 `FD001` test engines using the **NASA Asymmetric Scoring Function** ($a_1 = 10$ early, $a_2 = 13$ late) and **$R^2$**.
+
+### GRU Regressor Fine-tuning
+
+**Frozen Final Architecture:** 2-layer `GRU(input_size=7, hidden_size=64, dropout=0.2)` → `Linear(64, 32)` → `ELU(α=0.1)` → `Dropout(0.2)` → `Linear(32, 1)` on 30-cycle sliding windows (`W = 30`, unit-level 80/20 split, `seed = 42`, `batch_size = 64`, `AdamW`, `lr = 1e-3`, `weight_decay = 1e-3`, `ReduceLROnPlateau`, `EarlyStopping(patience=15)`).
+
+### Ablation Results (Capping & Asymmetric Loss)
+
+| Run | RUL Scale (Tr / Va / Te) | Loss Function | Late:Early | Key Settings | Best Val Loss (Stop Ep.) | RMSE | R² | NASA Score* |
+| :--- | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
+| Prior Baseline | Uncapped | `SmoothL1(β=10)` | 1:1 | dropout `0.5` | 14.049 (ep 26) | — | 0.679 | 4,211.96 |
+| Permute 2 (Asym only) | Uncapped (332 / 239 / 145) | `AsymSmoothL1(β=10)` | 2:1 | dropout `0.2`, | 14.057 (ep 29) | 22.10 | 0.717 | 3,853.56 |
+| Permute 1 (Cap only) | Capped (125 / 125 / 125) | `SmoothL1(β=10)` | 1:1 | dropout `0.2` | 6.226 (ep 39) | 15.16 | 0.857 | 639.03 |
+| **Step 3 (Cap and Asym)** | **Capped (125 / 125 / 125)** | **`AsymSmoothL1(β=10)`** | **2:1** | **dropout `0.2`** | **6.263 (ep 42)** | **14.16** | **0.875** | **448.446** |
+
+*\*NASA PHM'08 score uses `exp(d / 10.0) - 1` for late predictions (`d = y_pred - y_true >= 0`) and `exp(-d / 13.0) - 1` for early predictions (`d < 0`).
+
+### Training & Evaluation Controls
+
+* **2:1 Late:Early Loss Weighting:** `AsymmetricSmoothL1Loss(beta=10.0, late_weight=2.0, early_weight=1.0)` doubles the training penalty on over-predicted (late) RUL errors (`d >= 0`) relative to under-predicted (early) errors (`d < 0`). This aligns optimization direction with the asymmetric NASA evaluation metric (which itself applies steeper exponential scaling, `/10.0` vs. `/13.0`, on late errors).
+* **TrainTest Loss Diagnostic (`model.eval()` on `train_loader`):** Evaluated training loss under `torch.no_grad()` with dropout disabled each epoch to separate dropout drag from real generalization/split gaps. In the uncapped run (Step 2, Epoch 00), `Val Loss` (`44.010`) started `2.14` cycles below `TrainTest Loss` (`46.149`) before learning—confirming an easier 20-unit validation split. In the final capped run (Epoch 40), `Train Loss: 9.207`, `TrainTest Loss: 6.657`, and `Val Loss: 6.299` show only a `0.36`-cycle eval gap (no overfitting).
+* **Deterministic Batch Ordering (`g1`, `g2`):** During the ablation snapshot, each experiment called `seed_everything(42)` and passed a freshly seeded `torch.Generator().manual_seed(42)` (`g1`, `g2`) into `DataLoader(..., shuffle=True)` so mini-batch order stayed identical across runs (isolating `RUL_CAP` and loss changes from shuffle variance).
+
+<details>
+<summary><b>Earlier Hyperparameter Exploration Log (Pre-Capping)</b></summary>
+
+| Stage | Change Tested | Observation / Outcome |
+| :--- | :--- | :--- |
+| Capacity & Training | `num_layers=3`, `hidden=128`, 3 linear layers, `batch_size=64`, `epochs=100` | R² plateaued around `0.63–0.71` (`0.68` at 3 layers); no gain from extra width alone. |
+| Regularization | Dropout (`0.5` GRU & head) + `weight_decay` (L2) | Added roughly `+1–3%` (dropout) and `+2–4%` (weight decay) on early runs before later dialing dropout back to `0.2`. |
+| Activation | Switched head activation to `ELU(α=0.1)` | Default ELU hit `R² = 0.7124` (*legacy pre-fix NASA formula: `1,548.50`*). |
+| Weight Init & Features | Tested custom weight init; added/rescaled 2–3 sensor features | Weight init gave no real gain; feature expansion pushed `R² = 0.7441` (*legacy pre-fix NASA formula: `779.54`*). |
+| Metric Audit & Head/Loss | Fixed `/10.0` vs. `/13.0` NASA denominators; tested `64→64→1` head & `MSELoss` | Corrected uncapped baseline landed at `R² = 0.679` / `NASA = 4,211.96`; MLP & MSE swaps only added noisy swings, motivating the pivot to `RUL_CAP = 125` + `AsymmetricSmoothL1Loss`. |
+
+</details>
 ---
 
 ## Upcoming Pipeline Roadmap
