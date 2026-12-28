@@ -57,9 +57,9 @@ $$
 * **Neural Network Architecture (`nn.Module`):** Implemented PyTorch regression model architecture (GRU). 
 
 ### Model Training - GRU pipeline
-* **Recurrent Neural Network :** An extensive use of 2-layered GRU network was used to fulfil the purpose of understanding our sequential dataset. Furthermore, the sequence of linear and ReLU layers was opted.
+* **Recurrent Neural Network :** An extensive use of 2-layered GRU network was used to fulfil the purpose of understanding the sequential dataset. Furthermore, the sequence of linear and ReLU layers was opted.
 * **Training Model:** For the problem, the suitable loss function was `SmoothL1Loss` with the optimizer being `Adam`. Moreover, concepts like `ReduceLROnPlateau` and `EarlyStopping` were used.
-   * `SmoothL1Loss` (loss function): A scaled huber loss to counteract the possibilities of outliers in unknown data over our regression problem as `MSELoss` function would have exploded the gradients over early life outliers.
+   * `SmoothL1Loss` (loss function): A scaled huber loss to counteract the possibilities of outliers in unknown data over the regression problem as `MSELoss` function would have exploded the gradients over early life outliers.
    * `Adam` (Optimizer): Combines Momentum with RMSProp-style adaptive scaling to adjust parameters iteratively across recurrent and dense layers.
    * `ReduceLROnPlateau` (Scheduler): A faster way of reaching the bottom of the valley by reducing the learning rate by half, every time the validation loss stops decreasing within 4 epochs.
    * `EarlyStopping`(Manual Implementation): Tracks validation loss to prevent overfitting and stop training early, using a patience of 15 epochs (2.5–4× the scheduler patience value) and restores the best model weights.
@@ -83,9 +83,13 @@ $$
 ### Training & Evaluation Controls
 
 * **2:1 Late:Early Loss Weighting:** `AsymmetricSmoothL1Loss(beta=10.0, late_weight=2.0, early_weight=1.0)` doubles the training penalty on over-predicted (late) RUL errors (`d >= 0`) relative to under-predicted (early) errors (`d < 0`). This aligns optimization direction with the asymmetric NASA evaluation metric (which itself applies steeper exponential scaling, `/10.0` vs. `/13.0`, on late errors).
-* **TrainTest Loss Diagnostic (`model.eval()` on `train_loader`):** Evaluated training loss under `torch.no_grad()` with dropout disabled each epoch to separate dropout drag from real generalization/split gaps. In the uncapped run (Step 2, Epoch 00), `Val Loss` (`44.010`) started `2.14` cycles below `TrainTest Loss` (`46.149`) before learning—confirming an easier 20-unit validation split. In the final capped run (Epoch 40), `Train Loss: 9.207`, `TrainTest Loss: 6.657`, and `Val Loss: 6.299` show only a `0.36`-cycle eval gap (no overfitting).
 * **Deterministic Batch Ordering (`g1`, `g2`):** During the ablation snapshot, each experiment called `seed_everything(42)` and passed a freshly seeded `torch.Generator().manual_seed(42)` (`g1`, `g2`) into `DataLoader(..., shuffle=True)` so mini-batch order stayed identical across runs (isolating `RUL_CAP` and loss changes from shuffle variance).
 
+### Why We Track `TrainTest Loss` (Underfitting Diagnostic)
+
+Standard `Train Loss` runs with `Dropout(0.2)` enabled, which artificially inflates training error and makes a healthy model look like it is **underfitting** (`Train Loss >> Val Loss`). To get a clean underfitting check, every epoch runs a second evaluation pass over `train_loader` in `model.eval()` mode (`torch.no_grad()`, **dropout off**), logged as **`TrainTest Loss`**:
+* **`TrainTest Loss` converging tightly with `Val Loss`** → healthy fit (**neither underfitting nor overfitting**); the visible `Train - Val` gap is just dropout drag.
+  
 <details>
 <summary><b>Earlier Hyperparameter Exploration Log (Pre-Capping)</b></summary>
 
@@ -97,6 +101,14 @@ $$
 | Weight Init & Features | Tested custom weight init; added/rescaled 2–3 sensor features | Weight init gave no real gain; feature expansion pushed `R² = 0.7441` (*legacy pre-fix NASA formula: `779.54`*). |
 | Metric Audit & Head/Loss | Fixed `/10.0` vs. `/13.0` NASA denominators; tested `64→64→1` head & `MSELoss` | Corrected uncapped baseline landed at `R² = 0.679` / `NASA = 4,211.96`; MLP & MSE swaps only added noisy swings, motivating the pivot to `RUL_CAP = 125` + `AsymmetricSmoothL1Loss`. |
 
+
+### Using 2:1 ratio for the asymmetric weights values 
+| Error Magnitude $|d|$ | Early Penalty ($e^{|d|/13} - 1$) | Late Penalty ($e^{|d|/10} - 1$) | Late : Early Ratio |
+| :--- | :--- | :--- | :--- |
+| 10 cycles | 1.16 | 1.72 | 1.48× |
+| 15 cycles | 2.17 | 3.48 | 1.60× |
+| 20 cycles | 3.66 | 6.39 | 1.75× |
+| 30 cycles | 9.05 | 19.09 | 2.11× |
 </details>
 ---
 
