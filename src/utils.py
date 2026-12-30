@@ -3,6 +3,7 @@ import torch.nn as nn
 import numpy as np
 import torch.nn.functional as F
 import random
+from torch.utils.data import DataLoader, TensorDataset
 
 def build_rolling_windows(df, units, rep_feat, window_size):
   X, y = [], []
@@ -60,3 +61,52 @@ def seed_everything(seed=42):
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
+def nasa_score (y_true, y_pred):
+    d = y_pred - y_true
+    error = np.where (d<0, np.exp(-d/13.0)-1.0 , np.exp(d/10.0)-1.0)
+    return float(np.sum(error))
+
+
+def make_dataloaders(X_train, y_train, X_val, y_val, X_test, y_test, batch_size=64, seed=42):
+    g = torch.Generator()
+    g.manual_seed(seed)
+
+    train_loader = DataLoader(
+        TensorDataset(torch.from_numpy(X_train), torch.from_numpy(y_train)),
+        batch_size=batch_size,
+        shuffle=True,
+        generator=g,
+    )
+    val_loader = DataLoader(
+        TensorDataset(torch.from_numpy(X_val), torch.from_numpy(y_val)),
+        batch_size=batch_size,
+        shuffle=False,
+    )
+    test_loader = DataLoader(
+        TensorDataset(torch.from_numpy(X_test), torch.from_numpy(y_test)),
+        batch_size=batch_size,
+        shuffle=False,
+    )
+    return train_loader, val_loader, test_loader
+
+class EarlyStopping:
+
+    def __init__(self, patience=15, min_delta=0):
+        self.patience = patience
+        self.min_delta = min_delta
+        self.counter = 0
+        self.best_weights = None
+        self.best_loss = float('inf')
+        self.early_stop = False
+        self.best_optimizer_state = None
+
+    def __call__ (self, val_loss, model, optimizer):
+        if val_loss < self.best_loss - self.min_delta:
+            self.best_loss = val_loss
+            self.counter = 0
+            self.best_weights = copy.deepcopy(model.state_dict())
+            self.best_optimizer_state = copy.deepcopy(optimizer.state_dict())
+        else:
+            self.counter += 1
+            if self.counter >= self.patience :
+              self.early_stop = True
