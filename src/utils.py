@@ -110,3 +110,35 @@ class EarlyStopping:
             self.counter += 1
             if self.counter >= self.patience :
               self.early_stop = True
+
+
+def save_run(save_dir, dataset_id, model_weights, optimizer_state, config, features, metrics):
+    
+    os.makedirs(save_dir, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    nasa_int = int(round(metrics["NASA_Score"]))
+    tag = f"gru_{dataset_id.lower()}_cap{config['rul_cap']}_nasa{nasa_int}_{timestamp}"
+
+    pt_path = os.path.join(save_dir, f"{tag}.pt")
+    json_path = os.path.join(save_dir, f"{tag}.json")
+
+    checkpoint = {
+        "run_id": tag,
+        "dataset": dataset_id,
+        "state_dict": model_weights,
+        "optimizer_state_dict": optimizer_state,
+        "config": config,
+        "features": features,
+        "metrics": metrics,
+    }
+    torch.save(checkpoint, pt_path)
+
+    summary = {
+        k: v for k, v in checkpoint.items() 
+        if k not in ("state_dict", "optimizer_state_dict")}
+        
+    with open(json_path, "w") as f:
+        json.dump(summary, f, indent=2)
+
+    print(f"Saved: {pt_path}")
+    print(f"Saved: {json_path}")
